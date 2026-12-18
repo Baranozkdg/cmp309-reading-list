@@ -141,7 +141,7 @@ export function registerBookRoutes(app) {
       }
       const { genre, read, author, tag, q, sort, order, limit, page } = parsed.value;
 
-      const filter = {};
+      const filter = { owner: req.user._id };
       if (genre !== undefined) filter.genre = genre;
       if (read !== undefined) filter.read = read;
       if (author !== undefined) filter.author = author;
@@ -171,7 +171,7 @@ export function registerBookRoutes(app) {
 
   app.get('/api/books/:id', validateId, async (req, res, next) => {
     try {
-      const book = await Book.findById(req.params.id).populate('author');
+      const book = await Book.findOne({ _id: req.params.id, owner: req.user._id }).populate('author');
       if (!book) {
         res.status(404).json({ error: 'Book not found' });
         return;
@@ -190,7 +190,8 @@ export function registerBookRoutes(app) {
         const authorOk = await ensureAuthorExists(payload.author, res);
         if (!authorOk) return;
       }
-      const book = await Book.create(payload);
+      // The owner always comes from the authenticated user, never from the request body.
+      const book = await Book.create({ ...payload, owner: req.user._id });
       await book.populate('author');
       res.status(201).location(`/api/books/${book.id}`).json(book);
     } catch (error) {
@@ -201,7 +202,7 @@ export function registerBookRoutes(app) {
 
   app.put('/api/books/:id', validateId, async (req, res, next) => {
     try {
-      const book = await Book.findById(req.params.id);
+      const book = await Book.findOne({ _id: req.params.id, owner: req.user._id });
       if (!book) {
         res.status(404).json({ error: 'Book not found' });
         return;
@@ -211,7 +212,7 @@ export function registerBookRoutes(app) {
         const authorOk = await ensureAuthorExists(fields.author, res);
         if (!authorOk) return;
       }
-      const payload = {
+      book.set({
         title: fields.title,
         author: fields.author,
         year: fields.year,
@@ -219,8 +220,7 @@ export function registerBookRoutes(app) {
         read: fields.read === undefined ? false : fields.read,
         rating: fields.rating === undefined ? null : fields.rating,
         tags: fields.tags === undefined ? [] : fields.tags,
-      };
-      book.set(payload);
+      });
       await book.validate();
       await book.save();
       await book.populate('author');
@@ -233,7 +233,7 @@ export function registerBookRoutes(app) {
 
   app.patch('/api/books/:id', validateId, async (req, res, next) => {
     try {
-      const book = await Book.findById(req.params.id);
+      const book = await Book.findOne({ _id: req.params.id, owner: req.user._id });
       if (!book) {
         res.status(404).json({ error: 'Book not found' });
         return;
@@ -256,7 +256,7 @@ export function registerBookRoutes(app) {
 
   app.delete('/api/books/:id', validateId, async (req, res, next) => {
     try {
-      const deleted = await Book.findByIdAndDelete(req.params.id);
+      const deleted = await Book.findOneAndDelete({ _id: req.params.id, owner: req.user._id });
       if (!deleted) {
         res.status(404).json({ error: 'Book not found' });
         return;
