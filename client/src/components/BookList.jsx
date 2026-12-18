@@ -1,27 +1,29 @@
-export default function BookList({ books, onEdit, onToggleRead, onRate, onDelete, busyId, error }) {
-  if (error) {
-    return (
-      <p className="error" role="alert">
-        {error}
-      </p>
-    );
-  }
-
+export default function BookList({ books, onEdit, onToggleRead, onRate, onDelete, busyId }) {
   return (
     <div className="book-list">
       {books.map((book) => {
         const busy = busyId === book.id;
+        const authorName = book.author && typeof book.author === 'object' ? book.author.name : book.author;
         return (
           <article className="book-card" key={book.id}>
             <div className="book-main">
               <h3>{book.title}</h3>
               <p className="book-meta">
-                {book.author} &middot; {book.year} &middot; <span className="badge">{book.genre}</span>
+                {authorName} &middot; {book.year} &middot; <span className="badge">{book.genre}</span>
               </p>
               <p className="book-status">
                 {book.read ? 'Read' : 'Unread'} &middot; Rating:{' '}
                 {book.rating === null ? 'none' : `${book.rating}/5`}
               </p>
+              {book.tags && book.tags.length > 0 && (
+                <p className="tags">
+                  {book.tags.map((tag) => (
+                    <span className="tag" key={tag}>
+                      #{tag}
+                    </span>
+                  ))}
+                </p>
+              )}
             </div>
             <div className="book-actions">
               <button type="button" onClick={() => onEdit(book)} disabled={busy}>
