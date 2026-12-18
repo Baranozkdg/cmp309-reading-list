@@ -1,9 +1,45 @@
 const API_ORIGIN = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(/\/+$/, '');
+const TOKEN_KEY = 'readinglist_token';
+
+function readStoredToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+// Loaded when this module is first imported, which happens before React renders, so the token
+// is already available to the request helper for the first request after a page reload.
+let authToken = readStoredToken();
+let unauthorizedHandler = null;
+
+export function getAuthToken() {
+  return authToken;
+}
+
+export function setAuthToken(token) {
+  authToken = token || null;
+  try {
+    if (authToken) {
+      localStorage.setItem(TOKEN_KEY, authToken);
+    } else {
+      localStorage.removeItem(TOKEN_KEY);
+    }
+  } catch {
+    // Ignore storage errors (for example private mode restrictions).
+  }
+}
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = typeof handler === 'function' ? handler : null;
+}
 
 export class ApiError extends Error {
-  constructor(message, details = []) {
+  constructor(status, message, details = []) {
     super(message);
     this.name = 'ApiError';
+    this.status = status;
     this.details = details;
   }
 }
@@ -25,9 +61,14 @@ export function buildQueryString(params = {}) {
   return query.toString();
 }
 
-export async function requestWithMeta(path, { method = 'GET', body, signal } = {}) {
+export async function requestWithMeta(path, { method = 'GET', body, signal, auth = true } = {}) {
   const headers = {};
   const options = { method, headers, signal };
+  const token = auth ? authToken : null;
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
 
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -49,9 +90,12 @@ export async function requestWithMeta(path, { method = 'GET', body, signal } = {
   }
 
   if (!response.ok) {
+    if (response.status === 401 && token && unauthorizedHandler) {
+      unauthorizedHandler(data && data.error ? data.error : 'Unauthorized');
+    }
     const message = data && data.error ? data.error : `Request failed with status ${response.status}`;
     const details = data && Array.isArray(data.details) ? data.details : [];
-    throw new ApiError(message, details);
+    throw new ApiError(response.status, message, details);
   }
 
   return { data, headers: response.headers, status: response.status };
