@@ -659,7 +659,7 @@ Keep-Alive: timeout=5
 
 ## CORS preflight evidence
 
-When the client creates a book while logged in, the request carries `Authorization: Bearer ...` and `Content-Type: application/json`, so the browser first sends an OPTIONS preflight. During client testing the Network tab showed the OPTIONS response returning 204 with the CORS headers below before the POST; cors is registered before requireAuth, so the preflight is answered without a token. Captured preflight:
+When the client creates a book while logged in, the request carries `Authorization: Bearer ...` and `Content-Type: application/json`, so the browser first sends an OPTIONS preflight. During browser client testing, authenticated cross-origin POST and DELETE requests from the React app on another port succeeded, which means the browser's automatic OPTIONS preflight was accepted with the CORS headers below before the POST. Because `cors` is registered before `requireAuth`, the preflight is answered without a token. The same preflight captured with curl:
 
 ### OPTIONS preflight for POST /api/books with Authorization header
 
