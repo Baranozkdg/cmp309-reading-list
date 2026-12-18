@@ -10,5 +10,9 @@ export function toJSONTransform(doc, ret) {
     delete ret._id;
   }
   delete ret.__v;
+
+  // Never expose the stored password hash, whichever model the transform is used on.
+  delete ret.passwordHash;
+
   return ret;
 }
