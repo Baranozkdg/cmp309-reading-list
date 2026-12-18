@@ -15,7 +15,9 @@ export function handleDbError(error, res, next) {
   if (error && error.code === 11000) {
     const keys = Object.keys(error.keyPattern || error.keyValue || {});
     let message = 'Duplicate value violates a unique rule';
-    if (keys.includes('name')) {
+    if (keys.includes('email')) {
+      message = 'An account with this email already exists';
+    } else if (keys.includes('name')) {
       message = 'An author with this name already exists';
     } else if (keys.includes('title')) {
       message = 'A book with this title already exists for this author';
