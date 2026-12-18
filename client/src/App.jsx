@@ -7,28 +7,42 @@ import {
   patchBook,
   deleteBook,
 } from './api/books.js';
+import { fetchAuthors, createAuthor, deleteAuthor } from './api/authors.js';
+import { formatApiError } from './api/request.js';
 import Filters from './components/Filters.jsx';
+import AuthorsPanel from './components/AuthorsPanel.jsx';
 import BookForm from './components/BookForm.jsx';
 import BookList from './components/BookList.jsx';
 import StatsPanel from './components/StatsPanel.jsx';
 
+const PAGE_SIZE = 4;
 const DEFAULT_FILTERS = {
   q: '',
+  author: '',
+  tag: '',
   genre: '',
   read: '',
-  sort: 'title',
+  sort: 'createdAt',
   order: 'asc',
 };
 
 export default function App() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
   const [books, setBooks] = useState([]);
+  const [totalBooks, setTotalBooks] = useState(0);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState(null);
 
   const [stats, setStats] = useState(null);
   const [statsError, setStatsError] = useState(null);
+
+  const [authors, setAuthors] = useState([]);
+  const [authorsLoadError, setAuthorsLoadError] = useState(null);
+  const [authorError, setAuthorError] = useState(null);
+  const [authorSubmitting, setAuthorSubmitting] = useState(false);
+  const [deletingAuthorId, setDeletingAuthorId] = useState(null);
 
   const [editingBook, setEditingBook] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -42,13 +56,24 @@ export default function App() {
       setStats(data);
       setStatsError(null);
     } catch (error) {
-      setStatsError(error.message);
+      setStatsError(formatApiError(error));
+    }
+  }, []);
+
+  const loadAuthors = useCallback(async () => {
+    try {
+      const data = await fetchAuthors();
+      setAuthors(data);
+      setAuthorsLoadError(null);
+    } catch (error) {
+      setAuthorsLoadError(formatApiError(error));
     }
   }, []);
 
   useEffect(() => {
     loadStats();
-  }, [loadStats]);
+    loadAuthors();
+  }, [loadStats, loadAuthors]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -57,32 +82,49 @@ export default function App() {
       setListLoading(true);
       setListError(null);
       try {
-        const params = {};
+        const params = {
+          page,
+          limit: PAGE_SIZE,
+          sort: filters.sort,
+          order: filters.order,
+        };
         if (filters.q.trim() !== '') params.q = filters.q.trim();
+        if (filters.author !== '') params.author = filters.author;
+        if (filters.tag.trim() !== '') params.tag = filters.tag.trim();
         if (filters.genre !== '') params.genre = filters.genre;
         if (filters.read !== '') params.read = filters.read;
-        if (filters.sort !== '') params.sort = filters.sort;
-        if (filters.order !== '') params.order = filters.order;
 
         const data = await fetchBooks(params, controller.signal);
-        setBooks(data);
+        setBooks(data.books);
+        setTotalBooks(data.total);
         setListLoading(false);
       } catch (error) {
         if (error.name === 'AbortError') {
           return;
         }
-        setListError(error.message);
+        setListError(formatApiError(error));
         setListLoading(false);
       }
     }
 
     loadBooks();
     return () => controller.abort();
-  }, [filters, reloadKey]);
+  }, [filters, page, reloadKey]);
+
+  useEffect(() => {
+    if (!listLoading && !listError && books.length === 0 && page > 1) {
+      setPage((current) => Math.max(1, current - 1));
+    }
+  }, [books, listLoading, listError, page]);
 
   async function refreshAfterChange() {
     setReloadKey((key) => key + 1);
     await loadStats();
+  }
+
+  function handleFiltersChange(nextFilters) {
+    setFilters(nextFilters);
+    setPage(1);
   }
 
   async function handleFormSubmit(book) {
@@ -99,7 +141,7 @@ export default function App() {
       await refreshAfterChange();
       return true;
     } catch (error) {
-      setFormError(error.message);
+      setFormError(formatApiError(error));
       return false;
     } finally {
       setSubmitting(false);
@@ -117,7 +159,7 @@ export default function App() {
       }
       await refreshAfterChange();
     } catch (error) {
-      setActionError(error.message);
+      setActionError(formatApiError(error));
     } finally {
       setBusyId(null);
     }
@@ -130,42 +172,94 @@ export default function App() {
       await patchBook(book.id, { rating: value === '' ? null : Number(value) });
       await refreshAfterChange();
     } catch (error) {
-      setActionError(error.message);
+      setActionError(formatApiError(error));
     } finally {
       setBusyId(null);
     }
   }
 
-  async function handleDelete(book) {
+  async function handleDeleteBook(book) {
     setActionError(null);
     setBusyId(book.id);
     try {
       await deleteBook(book.id);
-      await refreshAfterChange();
+      if (books.length === 1 && page > 1) {
+        setPage(page - 1);
+        await loadStats();
+      } else {
+        await refreshAfterChange();
+      }
     } catch (error) {
-      setActionError(error.message);
+      setActionError(formatApiError(error));
     } finally {
       setBusyId(null);
     }
   }
+
+  async function handleAddAuthor(author) {
+    setAuthorSubmitting(true);
+    setAuthorError(null);
+    try {
+      await createAuthor(author);
+      await loadAuthors();
+      return true;
+    } catch (error) {
+      setAuthorError(formatApiError(error));
+      return false;
+    } finally {
+      setAuthorSubmitting(false);
+    }
+  }
+
+  async function handleDeleteAuthor(author) {
+    setAuthorError(null);
+    setDeletingAuthorId(author.id);
+    try {
+      await deleteAuthor(author.id);
+      await loadAuthors();
+      if (filters.author === author.id) {
+        setFilters((previous) => ({ ...previous, author: '' }));
+        setPage(1);
+      }
+    } catch (error) {
+      setAuthorError(formatApiError(error));
+    } finally {
+      setDeletingAuthorId(null);
+    }
+  }
+
+  const totalPages = Math.max(1, Math.ceil(totalBooks / PAGE_SIZE));
+  const hasPreviousPage = page > 1;
+  const hasNextPage = page < totalPages;
 
   return (
     <main className="app">
       <header className="app-header">
         <h1>Reading List</h1>
         <p>
-          A small full-stack reading tracker. Books live in the Express server's memory and are
-          stored again on restart.
+          Books, authors and statistics are stored in MongoDB through Mongoose and loaded from the
+          Express API.
         </p>
       </header>
 
       <StatsPanel stats={stats} error={statsError} />
 
-      <Filters filters={filters} onChange={setFilters} />
+      <AuthorsPanel
+        authors={authors}
+        onAdd={handleAddAuthor}
+        onDelete={handleDeleteAuthor}
+        submitting={authorSubmitting}
+        deletingId={deletingAuthorId}
+        error={authorError}
+        loadError={authorsLoadError}
+      />
+
+      <Filters filters={filters} authors={authors} onChange={handleFiltersChange} />
 
       <BookForm
         key={editingBook ? `edit-${editingBook.id}` : 'new'}
         initialBook={editingBook}
+        authors={authors}
         onSubmit={handleFormSubmit}
         onCancel={() => setEditingBook(null)}
         submitting={submitting}
@@ -196,9 +290,31 @@ export default function App() {
             }}
             onToggleRead={handleToggleRead}
             onRate={handleRate}
-            onDelete={handleDelete}
+            onDelete={handleDeleteBook}
             busyId={busyId}
           />
+        )}
+
+        {!listError && (
+          <div className="pagination">
+            <button
+              type="button"
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              disabled={!hasPreviousPage || listLoading}
+            >
+              Previous
+            </button>
+            <span>
+              Page {page} of {totalPages} &middot; {totalBooks} book{totalBooks === 1 ? '' : 's'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPage((current) => current + 1)}
+              disabled={!hasNextPage || listLoading}
+            >
+              Next
+            </button>
+          </div>
         )}
       </section>
     </main>
