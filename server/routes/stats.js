@@ -3,14 +3,18 @@ import { Book } from '../models/Book.js';
 export function registerStatsRoute(app) {
   app.get('/api/stats', async (req, res, next) => {
     try {
+      const owner = req.user._id;
       const [total, read, ratingAgg, genreAgg] = await Promise.all([
-        Book.countDocuments(),
-        Book.countDocuments({ read: true }),
+        Book.countDocuments({ owner }),
+        Book.countDocuments({ owner, read: true }),
         Book.aggregate([
-          { $match: { rating: { $ne: null } } },
+          { $match: { owner, rating: { $ne: null } } },
           { $group: { _id: null, average: { $avg: '$rating' } } },
         ]),
-        Book.aggregate([{ $group: { _id: '$genre', count: { $sum: 1 } } }]),
+        Book.aggregate([
+          { $match: { owner } },
+          { $group: { _id: '$genre', count: { $sum: 1 } } },
+        ]),
       ]);
 
       const averageRating =
