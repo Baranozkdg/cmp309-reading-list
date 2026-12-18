@@ -1,6 +1,7 @@
 import { Author } from '../models/Author.js';
 import { Book } from '../models/Book.js';
 import { validateId } from '../middleware/validateId.js';
+import { requireRole } from '../middleware/auth.js';
 import { handleDbError } from '../dbErrors.js';
 
 const AUTHOR_FIELDS = ['name', 'born'];
@@ -52,7 +53,7 @@ export function registerAuthorRoutes(app) {
     }
   });
 
-  app.patch('/api/authors/:id', validateId, async (req, res, next) => {
+  app.patch('/api/authors/:id', validateId, requireRole('admin'), async (req, res, next) => {
     try {
       const author = await Author.findById(req.params.id);
       if (!author) {
@@ -69,7 +70,7 @@ export function registerAuthorRoutes(app) {
     }
   });
 
-  app.delete('/api/authors/:id', validateId, async (req, res, next) => {
+  app.delete('/api/authors/:id', validateId, requireRole('admin'), async (req, res, next) => {
     try {
       const author = await Author.findById(req.params.id);
       if (!author) {
