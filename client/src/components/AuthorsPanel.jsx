@@ -3,7 +3,9 @@ import { useState } from 'react';
 export default function AuthorsPanel({
   authors,
   onAdd,
+  onUpdate,
   onDelete,
+  canManage,
   submitting,
   deletingId,
   error,
@@ -11,16 +13,36 @@ export default function AuthorsPanel({
 }) {
   const [name, setName] = useState('');
   const [born, setBorn] = useState('');
+  const [editingId, setEditingId] = useState(null);
+
+  function resetForm() {
+    setName('');
+    setBorn('');
+    setEditingId(null);
+  }
+
+  function startEdit(author) {
+    setEditingId(author.id);
+    setName(author.name ?? '');
+    setBorn(author.born === undefined || author.born === null ? '' : String(author.born));
+  }
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const saved = await onAdd({
+    const payload = {
       name,
       born: born === '' ? undefined : Number(born),
-    });
+    };
+    const saved = editingId ? await onUpdate(editingId, payload) : await onAdd(payload);
     if (saved) {
-      setName('');
-      setBorn('');
+      resetForm();
+    }
+  }
+
+  async function handleDelete(author) {
+    const deleted = await onDelete(author);
+    if (deleted && editingId === author.id) {
+      resetForm();
     }
   }
 
@@ -53,8 +75,13 @@ export default function AuthorsPanel({
           />
         </label>
         <button type="submit" className="primary" disabled={submitting}>
-          {submitting ? 'Adding...' : 'Add author'}
+          {submitting ? 'Saving...' : editingId ? 'Save author' : 'Add author'}
         </button>
+        {editingId && (
+          <button type="button" onClick={resetForm} disabled={submitting}>
+            Cancel
+          </button>
+        )}
       </form>
 
       {error && (
@@ -70,14 +97,21 @@ export default function AuthorsPanel({
               <strong>{author.name}</strong>
               {author.born !== undefined && author.born !== null ? ` (born ${author.born})` : ''}
             </span>
-            <button
-              type="button"
-              className="danger"
-              onClick={() => onDelete(author)}
-              disabled={deletingId === author.id}
-            >
-              {deletingId === author.id ? 'Deleting...' : 'Delete'}
-            </button>
+            {canManage && (
+              <span className="author-actions">
+                <button type="button" onClick={() => startEdit(author)} disabled={submitting}>
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="danger"
+                  onClick={() => handleDelete(author)}
+                  disabled={deletingId === author.id}
+                >
+                  {deletingId === author.id ? 'Deleting...' : 'Delete'}
+                </button>
+              </span>
+            )}
           </li>
         ))}
       </ul>
