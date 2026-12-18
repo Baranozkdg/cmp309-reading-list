@@ -1,15 +1,21 @@
 import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
+import { PORT, CLIENT_ORIGIN, MONGODB_URI, JWT_SECRET } from './config.js';
 import { Author } from './models/Author.js';
 import { Book } from './models/Book.js';
+import { User } from './models/User.js';
+import { requestLogger } from './middleware/requestLogger.js';
+import { requireAuth } from './middleware/auth.js';
+import { registerAuthRoutes, meHandler } from './routes/auth.js';
 import { registerAuthorRoutes } from './routes/authors.js';
 import { registerBookRoutes } from './routes/books.js';
 import { registerStatsRoute } from './routes/stats.js';
 
-const PORT = Number(process.env.PORT) || 3000;
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
-const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/readinglist';
+if (!JWT_SECRET || JWT_SECRET.length < 32) {
+  console.error('JWT_SECRET must be set and at least 32 characters long. Refusing to start.');
+  process.exit(1);
+}
 
 async function start() {
   try {
@@ -20,15 +26,33 @@ async function start() {
   }
 
   try {
-    await Promise.all([Author.init(), Book.init()]);
+    await Promise.all([User.init(), Author.init(), Book.init()]);
   } catch (error) {
     console.error(`Could not prepare MongoDB indexes: ${error.message}`);
     process.exit(1);
   }
 
   const app = express();
+
+  // Middleware order matters:
+  // 1. logger: logs method, URL, status and duration for every request.
+  // 2. cors: answers preflight OPTIONS before authentication is required.
+  // 3. express.json(): parses JSON bodies before route handlers.
+  app.use(requestLogger);
   app.use(cors({ origin: CLIENT_ORIGIN, exposedHeaders: ['X-Total-Count'] }));
   app.use(express.json());
+
+  // Public authentication routes must be registered before the requireAuth prefix middleware.
+  registerAuthRoutes(app);
+
+  // requireAuth is applied to path prefixes so every current and future route under them is
+  // protected automatically.
+  app.use('/api/me', requireAuth);
+  app.get('/api/me', meHandler);
+
+  app.use('/api/books', requireAuth);
+  app.use('/api/stats', requireAuth);
+  app.use('/api/authors', requireAuth);
 
   registerAuthorRoutes(app);
   registerBookRoutes(app);
