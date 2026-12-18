@@ -1,21 +1,43 @@
 const GENRES = ['fiction', 'non-fiction', 'science', 'history', 'fantasy', 'other'];
 
-export default function Filters({ filters, onChange }) {
+export default function Filters({ filters, authors, onChange }) {
   function update(field) {
     return (event) => onChange({ ...filters, [field]: event.target.value });
   }
 
   return (
     <section className="panel" aria-labelledby="filters-heading">
-      <h2 id="filters-heading">Search and filter</h2>
+      <h2 id="filters-heading">Search, filter and sort</h2>
       <div className="filters-grid">
         <label>
-          Search title or author
+          Search title
           <input
             type="search"
             value={filters.q}
             onChange={update('q')}
-            placeholder="e.g. Tolkien"
+            placeholder="e.g. Dune"
+          />
+        </label>
+
+        <label>
+          Author
+          <select value={filters.author} onChange={update('author')}>
+            <option value="">All authors</option>
+            {authors.map((author) => (
+              <option key={author.id} value={author.id}>
+                {author.name}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label>
+          Tag
+          <input
+            type="text"
+            value={filters.tag}
+            onChange={update('tag')}
+            placeholder="e.g. classic"
           />
         </label>
 
@@ -43,8 +65,8 @@ export default function Filters({ filters, onChange }) {
         <label>
           Sort by
           <select value={filters.sort} onChange={update('sort')}>
+            <option value="createdAt">Date added</option>
             <option value="title">Title</option>
-            <option value="author">Author</option>
             <option value="year">Year</option>
             <option value="rating">Rating</option>
           </select>
